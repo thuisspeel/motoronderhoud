@@ -1,0 +1,15 @@
+# Deze repository bevat ALLEEN de appcode.
+# Je motor-, kilometer-, onderhouds- en kostengegevens staan in de browser (IndexedDB) op je apparaat
+# en komen nooit in deze map. Exportbestanden blokkeren we hier voor de zekerheid:
+*.json
+*.csv
+*backup*
+*export*
+# foto's die je per ongeluk in deze map zet
+*.jpg
+*.jpeg
+*.heic
+*.HEIC
+# macOS / Windows rommel
+.DS_Store
+Thumbs.db
