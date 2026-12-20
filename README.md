@@ -1,4 +1,4 @@
-# Motoronderhoud — versie 1.1.0
+# Motoronderhoud — versie 1.2.0
 
 Lokale onderhoudsapp voor je motoren, voor **Android-telefoon en MacBook**.
 Geen server, geen account, geen tracking. Alle gegevens staan in de browser op het apparaat waar je de app gebruikt.

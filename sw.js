@@ -1,7 +1,7 @@
 /* Service worker: bewaart de appbestanden op het apparaat zodat de app offline werkt.
    Er worden GEEN gegevens van jou verstuurd; dit bestand regelt alleen het laden van de app zelf.
    Na een update van de app: verhoog CACHE, zodat apparaten de nieuwe bestanden ophalen. */
-const CACHE = 'motoronderhoud-v1.1.0';
+const CACHE = 'motoronderhoud-v1.2.0';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/logic.js', './js/db.js', './js/ui.js', './js/forms.js', './js/views.js', './js/app.js',

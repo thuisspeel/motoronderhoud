@@ -42,6 +42,9 @@ const DEFAULT_CATEGORIES = [
   ['schoonmaak', 'Schoonmaak en verzorging', '🧽', '#5fa39a'],
   ['overige', 'Overige', '📌', '#8b9098']
 ];
+/** Keuzelijst voor het icoon van een categorie. */
+const CAT_ICONS = ['🛢️', '🧴', '💨', '⚡', '🛑', '💧', '⭕', '🔋', '⚙️', '⛓️', '🔧', '🔩', '〰️', '💡', '🔌', '⛽', '❄️', '🔍', '🛠️', '🧳', '🧽', '📌',
+  '🏍️', '🪛', '🔑', '🧰', '🌡️', '🔥', '🚦', '🪞', '🔊', '📡', '🧯', '🧤', '🪖', '📄', '🛡️', '🧪', '🧲', '🗓️', '💶', '🏁', '⭐', '❗'];
 
 const STATUS_LABEL = {
   groen: 'In orde',

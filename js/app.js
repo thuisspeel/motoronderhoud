@@ -3,7 +3,7 @@
    app.js — opstarten, navigatie, acties, introductie, back-up en meldingen
    ========================================================================== */
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 
 /* ---------- Installeren als app (Chrome op Android en MacBook) ---------- */
 let installPrompt = null;   // bewaard 'beforeinstallprompt'-event van Chrome
