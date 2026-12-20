@@ -418,7 +418,7 @@ function viewInstellingen() {
   <section class="card block"><h2>Categorieën</h2>
     <div class="cat-list">${[...Data.categories].sort((a, b) => a.naam.localeCompare(b.naam, 'nl')).map(c => `<div class="cat-item"><i style="background:${esc(c.kleur || '#888')}"></i><span>${esc(c.icoon || '')} ${esc(c.naam)}</span>
       <button class="icon-btn" data-act="editCat" data-id="${c.id}" aria-label="Wijzigen">${ICON.edit}</button>
-      ${c.standaard ? '' : `<button class="icon-btn danger" data-act="deleteCat" data-id="${c.id}" aria-label="Verwijderen">${ICON.trash}</button>`}</div>`).join('')}</div>
+      ${c.id === 'cat-overige' ? '' : `<button class="icon-btn danger" data-act="deleteCat" data-id="${c.id}" aria-label="Verwijderen">${ICON.trash}</button>`}</div>`).join('')}</div>
     <button class="btn" data-act="newCat">${ICON.plus}<span>Categorie toevoegen</span></button>
   </section>
   <section class="card block"><h2>Lokale opslag en privacy</h2>

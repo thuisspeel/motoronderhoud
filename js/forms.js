@@ -263,6 +263,12 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
   if (!mId) { toast('Voeg eerst een motor toe.', 'warn'); return; }
   const moto = getMoto(mId);
   const isNew = !existing;
+  // Bij wijzigen: hoort deze beurt bij een planning, en is die planning nog op deze beurt gebaseerd?
+  const linkedTask = existing && existing.taskId ? Data.tasks.find(t => t.id === existing.taskId) || null : null;
+  const planLocked = !!(linkedTask && linkedTask.laatsteOnderhoudsdatum && existing.datum < linkedTask.laatsteOnderhoudsdatum);
+  const planEditable = isNew || !planLocked;
+  // Alleen handmatig ingevulde volgende datum/km vooraf invullen; berekende waarden volgen het interval.
+  const autoNext = existing ? computeNext({ datum: existing.datum, kilometerstand: existing.kilometerstand ?? '', intervalMaanden: existing.intervalMaanden ?? '', intervalKilometers: existing.intervalKilometers ?? '' }) : { datum: null, km: null };
   const r = {
     datum: existing ? existing.datum : todayISO(),
     kilometerstand: existing ? existing.kilometerstand : (moto && isNum(moto.actueleKilometerstand) ? moto.actueleKilometerstand : ''),
@@ -275,8 +281,8 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
     materiaalkosten: src.materiaalkosten, arbeidskosten: src.arbeidskosten, overigeKosten: src.overigeKosten,
     betaalwijze: src.betaalwijze || '', garantiedatum: existing ? existing.garantiedatum || '' : '',
     notities: src.notities || '',
-    volgendeDatum: existing ? existing.volgendeDatum || '' : '',
-    volgendeKilometerstand: existing ? existing.volgendeKilometerstand ?? '' : '',
+    volgendeDatum: existing && existing.volgendeDatum && existing.volgendeDatum !== autoNext.datum ? existing.volgendeDatum : '',
+    volgendeKilometerstand: existing && isNum(existing.volgendeKilometerstand) && existing.volgendeKilometerstand !== autoNext.km ? existing.volgendeKilometerstand : '',
     intervalMaanden: src.intervalMaanden ?? task?.intervalMaanden ?? '',
     intervalKilometers: src.intervalKilometers ?? task?.intervalKilometers ?? ''
   };
@@ -320,7 +326,11 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
       </div>
       ${fld('Notities', txt('notities', r.notities))}
     </fieldset>
-    ${isNew ? `<fieldset><legend>Volgend onderhoud (optioneel)</legend>
+    ${planLocked ? `<fieldset><legend>Volgend onderhoud</legend>
+      <p class="hint">Deze beurt hoort bij de planning <strong>${esc(linkedTask.titel)}</strong>. Die planning is inmiddels bijgewerkt door een latere beurt van ${fmtDate(linkedTask.laatsteOnderhoudsdatum)}. Wijzig het interval bij die laatste beurt of in de planning zelf.</p>
+    </fieldset>` : ''}
+    ${planEditable ? `<fieldset><legend>Volgend onderhoud (optioneel)</legend>
+      ${linkedTask ? `<p class="hint">Gekoppeld aan de planning <strong>${esc(linkedTask.titel)}</strong>. Wijzigingen hier werken die planning bij.</p>` : ''}
       <p class="hint">Vul een interval in, dan berekent de app de volgende datum en kilometerstand. Of vul ze zelf in. De app verzint geen fabrieksintervallen.</p>
       <div class="grid2">
         ${fld('Terugkerend interval in maanden', inp('intervalMaanden', r.intervalMaanden, 'type="number" inputmode="numeric" min="0" step="1"'))}
@@ -344,7 +354,7 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
     const h = $('#next-hint', el); if (!h) return;
     const v = formValues(form);
     const n = computeNext(v);
-    h.textContent = (n.datum || isNum(n.km)) ? 'Er wordt gepland onderhoud aangemaakt: ' + [n.datum ? fmtDate(n.datum) : null, isNum(n.km) ? fmtDist(n.km) : null].filter(Boolean).join(' of ') + ', wat het eerst komt.' : (task ? 'Geen volgend onderhoud ingevuld: de geplande taak wordt als voltooid gemarkeerd.' : '');
+    h.textContent = (n.datum || isNum(n.km)) ? 'Er wordt gepland onderhoud aangemaakt: ' + [n.datum ? fmtDate(n.datum) : null, isNum(n.km) ? fmtDist(n.km) : null].filter(Boolean).join(' of ') + ', wat het eerst komt.' : (task || linkedTask ? 'Geen volgend onderhoud ingevuld: de ' + (linkedTask ? 'gekoppelde planning' : 'geplande taak') + ' wordt als voltooid gemarkeerd.' : '');
   };
   form.addEventListener('input', () => { updTotal(); updNext(); });
   form.addEventListener('change', updNext);
@@ -382,7 +392,7 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
       return { naam: p.naam, onderdeelnummer: p.onderdeelnummer, aantal: isNum(a) ? a : null };
     }).filter(p => p.naam || p.onderdeelnummer);
     let next = { datum: null, km: null };
-    if (isNew) {
+    if (planEditable) {
       for (const n of ['intervalMaanden', 'intervalKilometers', 'volgendeKilometerstand']) {
         const x = parseNum(v[n]);
         if (Number.isNaN(x) || (isNum(x) && x < 0)) errors.push({ field: n, msg: 'Intervallen en kilometerstanden moeten positieve getallen zijn.' });
@@ -403,18 +413,19 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
       totaleKosten: round2(c.materiaalkosten + c.arbeidskosten + c.overigeKosten),
       betaalwijze: v.betaalwijze, garantiedatum: v.garantiedatum || null, notities: v.notities
     };
-    if (isNew) {
-      Object.assign(obj, { volgendeDatum: next.datum, volgendeKilometerstand: next.km, intervalMaanden: posInt(v.intervalMaanden), intervalKilometers: posInt(v.intervalKilometers), taskId: task ? task.id : null });
-      if (copyFrom) delete obj.aangemaaktOp;
+    if (planEditable) {
+      Object.assign(obj, { volgendeDatum: next.datum, volgendeKilometerstand: next.km, intervalMaanden: posInt(v.intervalMaanden), intervalKilometers: posInt(v.intervalKilometers), taskId: isNew ? (task ? task.id : null) : (linkedTask ? linkedTask.id : null) });
     }
+    if (isNew && copyFrom) delete obj.aangemaaktOp;
     // dubbele registratie?
     if (Data.records.some(x => x.id !== obj.id && recordKey(x) === recordKey(obj))) {
       if (!await confirmBox('Er bestaat al een registratie met dezelfde motor, datum, titel en kosten. Toch opslaan?', { title: 'Mogelijk dubbel', ok: 'Toch opslaan' })) return;
     }
     // hoort dit bij een openstaande planning?
-    let linkTask = task;
-    if (isNew && !linkTask) {
-      const open = Data.tasks.find(t => !t.voltooid && t.motorcycleId === obj.motorcycleId && t.categorieId === obj.categorieId);
+    let linkTask = isNew ? task : linkedTask;
+    const wantsNext = () => !!next.datum || isNum(next.km);
+    if (planEditable && !linkTask && (isNew || wantsNext())) {
+      const open = Data.tasks.find(t => !t.voltooid && t.motorcycleId === obj.motorcycleId && t.categorieId === obj.categorieId && (!t.laatsteOnderhoudsdatum || t.laatsteOnderhoudsdatum <= obj.datum));
       if (open && await confirmBox(`Er staat gepland onderhoud open in dezelfde categorie: <strong>${esc(open.titel)}</strong>. Wil je dat met deze registratie als uitgevoerd verwerken?`, { title: 'Gepland onderhoud afronden?', ok: 'Ja, verwerken' })) {
         linkTask = open; obj.taskId = open.id;
         if (!isNum(obj.intervalMaanden) && !isNum(obj.intervalKilometers) && !next.datum && !isNum(next.km)) {
@@ -424,6 +435,13 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
         }
       }
     }
+    // nieuwe planning op basis van een oude beurt terwijl er al een recentere beurt is?
+    if (planEditable && !linkTask && wantsNext()) {
+      const newer = Data.records.filter(x => x.id !== obj.id && x.motorcycleId === obj.motorcycleId && x.categorieId === obj.categorieId && x.datum > obj.datum).sort((a, b) => b.datum.localeCompare(a.datum))[0];
+      if (newer && !await confirmBox(`Er is al een recentere beurt in deze categorie: <strong>${esc(newer.titel)}</strong> op ${fmtDate(newer.datum)}. Een planning op basis van deze oudere beurt staat waarschijnlijk meteen op “te laat”. Zet het interval liever bij die laatste beurt. Toch doorgaan?`, { title: 'Oudere beurt', ok: 'Toch doorgaan' })) return;
+    }
+    // bij wijzigen alleen de planning bijwerken als er iets relevants veranderd is
+    const planChanged = isNew || (planEditable && ['datum', 'kilometerstand', 'intervalMaanden', 'intervalKilometers', 'volgendeDatum', 'volgendeKilometerstand', 'taskId'].some(k => (existing[k] ?? null) !== (obj[k] ?? null)));
     try {
       await Data.save('records', obj);
       // kilometerstand meenemen als die hoger is dan de laatst bekende
@@ -432,7 +450,10 @@ function openRecordForm({ id = null, motoId = null, taskId = null, copyFrom = nu
         await Data.save('mileage', { id: uid(), motorcycleId: mm.id, datum: obj.datum, kilometerstand: obj.kilometerstand, notitie: 'Via onderhoud: ' + obj.titel });
         await recomputeKm(mm.id);
       }
-      if (isNew) await applyRecordToPlanning(obj, linkTask, next);
+      if (planChanged && (linkTask || wantsNext())) {
+        const newTaskId = await applyRecordToPlanning(obj, linkTask, next);
+        if (newTaskId) { obj.taskId = newTaskId; await Data.save('records', obj); }
+      }
       modal.close();
       toast(existing ? 'Registratie gewijzigd.' : 'Onderhoud geregistreerd.');
       refresh();
@@ -465,14 +486,17 @@ async function applyRecordToPlanning(rec, task, next) {
       voltooid: !hasNext, status: hasNext ? 'open' : 'voltooid', voltooidOp: hasNext ? null : rec.datum
     });
   } else if (hasNext) {
+    const id = uid();
     await Data.save('tasks', {
-      id: uid(), motorcycleId: rec.motorcycleId, categorieId: rec.categorieId, titel: rec.titel, omschrijving: '',
+      id, motorcycleId: rec.motorcycleId, categorieId: rec.categorieId, titel: rec.titel, omschrijving: '',
       laatsteOnderhoudsdatum: rec.datum, laatsteOnderhoudsKilometerstand: rec.kilometerstand,
       volgendeDatum: next.datum, volgendeKilometerstand: next.km,
       intervalMaanden: rec.intervalMaanden, intervalKilometers: rec.intervalKilometers,
       waarschuwingDagen: null, waarschuwingKilometers: null, prioriteit: 'normaal', status: 'open', voltooid: false
     });
+    return id;
   }
+  return null;
 }
 
 function openRecordDetail(id) {
@@ -673,11 +697,20 @@ function openCategoryForm({ id = null, onSaved } = {}) {
   const body = `<form class="form" novalidate><div class="form-errors" hidden></div>
     ${fld('Naam', inp('naam', c?.naam, 'autocomplete="off"'), { req: true })}
     <div class="grid2">
-      ${fld('Icoon (optioneel)', inp('icoon', c?.icoon, 'maxlength="4" autocomplete="off" placeholder="bijv. 🔧"'))}
+      ${fld('Icoon (optioneel)', inp('icoon', c?.icoon, 'maxlength="8" autocomplete="off" placeholder="Kies hieronder of typ een emoji"'))}
       ${fld('Kleur', inp('kleur', c?.kleur || '#e8792f', 'type="color"'))}
+    </div>
+    <div class="icon-pick" role="group" aria-label="Icoon kiezen">
+      ${CAT_ICONS.map(i => `<button type="button" class="icon-opt" data-icon="${esc(i)}" aria-label="Icoon ${esc(i)}" aria-pressed="false">${esc(i)}</button>`).join('')}
+      <button type="button" class="icon-opt none" data-icon="" aria-label="Geen icoon" aria-pressed="false">✕</button>
     </div></form>`;
   const modal = openModal({ title: c ? 'Categorie wijzigen' : 'Nieuwe categorie', body, size: 'small', footer: `<button class="btn" data-close>Annuleren</button><button class="btn primary" data-save>Opslaan</button>` });
   const el = modal.el;
+  const icoonEl = $('[name=icoon]', el);
+  const markIcon = () => $$('.icon-opt', el).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.icon === icoonEl.value.trim())));
+  $('.icon-pick', el).addEventListener('click', e => { const b = e.target.closest('.icon-opt'); if (!b) return; icoonEl.value = b.dataset.icon; markIcon(); });
+  icoonEl.addEventListener('input', markIcon);
+  markIcon();
   const save = async () => {
     const v = formValues($('form', el));
     const errors = [];
@@ -695,16 +728,35 @@ function openCategoryForm({ id = null, onSaved } = {}) {
   $('form', el).addEventListener('submit', e => { e.preventDefault(); save(); });
 }
 
-async function deleteCategory(id) {
+/** “Overige” is het vangnet voor alles zonder categorie en kan daarom niet weg. */
+const FALLBACK_CAT = 'cat-overige';
+
+function deleteCategory(id) {
   const c = catById(id);
-  if (!c || c.standaard) return;
-  const used = Data.records.filter(r => r.categorieId === id).length + Data.tasks.filter(t => t.categorieId === id).length;
-  const msg = used ? `De categorie <strong>${esc(c.naam)}</strong> wordt ${used}× gebruikt. Die registraties en taken krijgen categorie “Overige”.` : `De categorie <strong>${esc(c.naam)}</strong> verwijderen?`;
-  if (!await confirmBox(msg, { ok: 'Verwijderen', danger: true })) return;
-  try {
-    for (const r of Data.records.filter(x => x.categorieId === id)) await Data.save('records', { ...r, categorieId: 'cat-overige' });
-    for (const t of Data.tasks.filter(x => x.categorieId === id)) await Data.save('tasks', { ...t, categorieId: 'cat-overige' });
-    await Data.remove('categories', id);
-    toast('Categorie verwijderd.'); refresh();
-  } catch (e) { toast(friendlyError(e), 'error'); }
+  if (!c || id === FALLBACK_CAT) return;
+  const recs = Data.records.filter(r => r.categorieId === id);
+  const tasks = Data.tasks.filter(t => t.categorieId === id);
+  const used = recs.length + tasks.length;
+  const targets = [...Data.categories].filter(x => x.id !== id).sort((a, b) => a.naam.localeCompare(b.naam, 'nl')).map(x => [x.id, (x.icoon ? x.icoon + ' ' : '') + x.naam]);
+  const parts = [recs.length ? `${recs.length} ${recs.length === 1 ? 'registratie' : 'registraties'}` : '', tasks.length ? `${tasks.length} ${tasks.length === 1 ? 'planning' : 'planningen'}` : ''].filter(Boolean).join(' en ');
+  const body = `<form class="form" novalidate>
+    <p>De categorie <strong>${esc(catLabel(id))}</strong> verwijderen?</p>
+    ${used ? `<p>Deze categorie wordt gebruikt door <strong>${parts}</strong>. Die gaan niet verloren, maar krijgen de categorie die je hieronder kiest.</p>
+      ${fld('Verplaatsen naar', sel('doel', targets, FALLBACK_CAT), { req: true })}` : '<p class="muted">Deze categorie wordt nergens gebruikt.</p>'}
+    ${c.standaard ? '<p class="hint">Dit is een standaardcategorie. Je kunt hem later opnieuw aanmaken via “Categorie toevoegen”.</p>' : ''}
+  </form>`;
+  const modal = openModal({ title: 'Categorie verwijderen', body, size: 'small', footer: `<button class="btn" data-close>Annuleren</button><button class="btn danger" data-save>Verwijderen</button>` });
+  const el = modal.el;
+  $('[data-save]', el).addEventListener('click', async () => {
+    const doel = used ? $('[name=doel]', el).value : FALLBACK_CAT;
+    if (!catById(doel) || doel === id) { toast('Kies een categorie om naar te verplaatsen.', 'warn'); return; }
+    try {
+      for (const r of recs) await Data.save('records', { ...r, categorieId: doel });
+      for (const t of tasks) await Data.save('tasks', { ...t, categorieId: doel });
+      await Data.remove('categories', id);
+      modal.close();
+      toast(used ? `Categorie verwijderd. ${used}× verplaatst naar “${catById(doel).naam}”.` : 'Categorie verwijderd.'); refresh();
+    } catch (e) { toast(friendlyError(e), 'error'); }
+  });
 }
+
